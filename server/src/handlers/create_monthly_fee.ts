@@ -1,23 +1,58 @@
+import { db } from '../db';
+import { membersTable, monthlyFeesTable } from '../db/schema';
 import { type CreateMonthlyFee, type MonthlyFee } from '../schema';
+import { eq, and } from 'drizzle-orm';
 
 export async function createMonthlyFee(input: CreateMonthlyFee): Promise<MonthlyFee> {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is:
-    // 1. Create a new monthly fee record for a member
-    // 2. Validate member exists and is active
-    // 3. Check if fee for this month already exists (prevent duplicates)
-    // 4. Set initial status as 'UNPAID'
-    // 5. Return the created fee record
-    // 6. Used by admin to set up monthly fees for members
-    
-    return Promise.resolve({
-        id: 1, // Placeholder ID
+  try {
+    // 1. Validate member exists and is active
+    const member = await db.select()
+      .from(membersTable)
+      .where(eq(membersTable.id, input.member_id))
+      .execute();
+
+    if (member.length === 0) {
+      throw new Error('Member not found');
+    }
+
+    if (!member[0].is_active) {
+      throw new Error('Member is not active');
+    }
+
+    // 2. Check if fee for this month already exists (prevent duplicates)
+    const existingFee = await db.select()
+      .from(monthlyFeesTable)
+      .where(and(
+        eq(monthlyFeesTable.member_id, input.member_id),
+        eq(monthlyFeesTable.fee_month, input.fee_month)
+      ))
+      .execute();
+
+    if (existingFee.length > 0) {
+      throw new Error(`Monthly fee for ${input.fee_month} already exists for this member`);
+    }
+
+    // 3. Create new monthly fee record with UNPAID status
+    const result = await db.insert(monthlyFeesTable)
+      .values({
         member_id: input.member_id,
         fee_month: input.fee_month,
-        amount: input.amount,
-        status: 'UNPAID' as const,
+        amount: input.amount.toString(), // Convert number to string for numeric column
+        status: 'UNPAID',
         payment_proof_url: null,
-        payment_date: null,
-        created_at: new Date()
-    } as MonthlyFee);
+        payment_date: null
+      })
+      .returning()
+      .execute();
+
+    // 4. Convert numeric fields back to numbers before returning
+    const fee = result[0];
+    return {
+      ...fee,
+      amount: parseFloat(fee.amount) // Convert string back to number
+    };
+  } catch (error) {
+    console.error('Monthly fee creation failed:', error);
+    throw error;
+  }
 }

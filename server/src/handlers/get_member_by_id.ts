@@ -1,11 +1,31 @@
+import { db } from '../db';
+import { membersTable } from '../db/schema';
+import { eq } from 'drizzle-orm';
 import { type Member } from '../schema';
 
 export async function getMemberById(id: number): Promise<Member | null> {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is:
-    // 1. Fetch a specific member by ID from database
-    // 2. Return member data or null if not found
-    // 3. Used for member details view and validation
-    
-    return Promise.resolve(null);
+  try {
+    // Query member by ID
+    const results = await db.select()
+      .from(membersTable)
+      .where(eq(membersTable.id, id))
+      .execute();
+
+    // Return null if member not found
+    if (results.length === 0) {
+      return null;
+    }
+
+    // Return the member data
+    const member = results[0];
+    return {
+      ...member,
+      // Ensure proper date conversion - dates should already be Date objects from timestamp columns
+      birth_date: member.birth_date,
+      created_at: member.created_at
+    };
+  } catch (error) {
+    console.error('Failed to fetch member by ID:', error);
+    throw error;
+  }
 }

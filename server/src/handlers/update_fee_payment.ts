@@ -1,23 +1,50 @@
+import { db } from '../db';
+import { monthlyFeesTable } from '../db/schema';
 import { type UpdateFeePayment, type MonthlyFee } from '../schema';
+import { eq } from 'drizzle-orm';
 
-export async function updateFeePayment(input: UpdateFeePayment): Promise<MonthlyFee> {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is:
-    // 1. Update monthly fee payment status and related information
-    // 2. Set payment_date if status is 'PAID'
-    // 3. Store payment proof URL if provided
-    // 4. Validate fee record exists
-    // 5. Return updated fee record
-    // 6. Used when admin confirms payment or parents upload payment proof
-    
-    return Promise.resolve({
-        id: input.fee_id,
-        member_id: 1, // Placeholder
-        fee_month: '2024-01', // Placeholder
-        amount: 100000, // Placeholder
-        status: input.status,
-        payment_proof_url: input.payment_proof_url,
-        payment_date: input.payment_date || (input.status === 'PAID' ? new Date() : null),
-        created_at: new Date() // Placeholder
-    } as MonthlyFee);
-}
+export const updateFeePayment = async (input: UpdateFeePayment): Promise<MonthlyFee> => {
+  try {
+    // First, verify the fee record exists
+    const existingFee = await db.select()
+      .from(monthlyFeesTable)
+      .where(eq(monthlyFeesTable.id, input.fee_id))
+      .execute();
+
+    if (existingFee.length === 0) {
+      throw new Error('Fee record not found');
+    }
+
+    // Prepare update values
+    const updateValues: any = {
+      status: input.status,
+      payment_proof_url: input.payment_proof_url,
+    };
+
+    // Set payment_date based on status and input
+    if (input.status === 'PAID') {
+      // Use provided payment_date or current timestamp if status is PAID
+      updateValues.payment_date = input.payment_date || new Date();
+    } else if (input.status === 'PENDING') {
+      // For PENDING status, keep existing payment_date or set to null if not provided
+      updateValues.payment_date = input.payment_date || null;
+    }
+
+    // Update the fee record
+    const result = await db.update(monthlyFeesTable)
+      .set(updateValues)
+      .where(eq(monthlyFeesTable.id, input.fee_id))
+      .returning()
+      .execute();
+
+    // Convert numeric fields back to numbers before returning
+    const updatedFee = result[0];
+    return {
+      ...updatedFee,
+      amount: parseFloat(updatedFee.amount) // Convert string back to number
+    };
+  } catch (error) {
+    console.error('Fee payment update failed:', error);
+    throw error;
+  }
+};

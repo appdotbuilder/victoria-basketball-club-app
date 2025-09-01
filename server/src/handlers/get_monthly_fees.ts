@@ -1,13 +1,40 @@
+import { db } from '../db';
+import { monthlyFeesTable, membersTable } from '../db/schema';
 import { type FeeReportFilter, type MonthlyFee } from '../schema';
+import { eq, and, type SQL } from 'drizzle-orm';
 
-export async function getMonthlyFees(filter?: FeeReportFilter): Promise<MonthlyFee[]> {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is:
-    // 1. Fetch monthly fee records from database based on filters
-    // 2. Support filtering by member_id, fee_month, and payment status
-    // 3. Include member information in the results (via JOIN)
-    // 4. Used for fee tracking dashboard and generating payment reports
-    // 5. Support different views: all fees, pending payments, overdue payments
-    
-    return Promise.resolve([]);
-}
+export const getMonthlyFees = async (filter?: FeeReportFilter): Promise<MonthlyFee[]> => {
+  try {
+    // Build conditions array for filtering
+    const conditions: SQL<unknown>[] = [];
+
+    if (filter?.member_id !== undefined) {
+      conditions.push(eq(monthlyFeesTable.member_id, filter.member_id));
+    }
+
+    if (filter?.fee_month) {
+      conditions.push(eq(monthlyFeesTable.fee_month, filter.fee_month));
+    }
+
+    if (filter?.status) {
+      conditions.push(eq(monthlyFeesTable.status, filter.status));
+    }
+
+    // Build query with optional where clause
+    const baseQuery = db.select().from(monthlyFeesTable);
+    const query = conditions.length > 0 
+      ? baseQuery.where(conditions.length === 1 ? conditions[0] : and(...conditions))
+      : baseQuery;
+
+    const results = await query.execute();
+
+    // Convert numeric fields back to numbers before returning
+    return results.map(fee => ({
+      ...fee,
+      amount: parseFloat(fee.amount) // Convert string back to number
+    }));
+  } catch (error) {
+    console.error('Get monthly fees failed:', error);
+    throw error;
+  }
+};
